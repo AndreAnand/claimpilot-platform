@@ -1,0 +1,24 @@
+{
+  "folders": [
+    { "name": "platform (hub)", "path": "." },
+    { "name": "legacy (customer system)", "path": "../claimpilot-legacy" },
+    { "name": "1 discover", "path": "../claimpilot-discovery" },
+    { "name": "2 connect (mcp)", "path": "../claimpilot-mcp" }
+  ],
+  "settings": {
+    "files.exclude": { "**/__pycache__": true, "**/.pytest_cache": true, "**/.ruff_cache": true },
+    "python.testing.pytestEnabled": true,
+    "editor.rulers": [120]
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "charliermarsh.ruff",
+      "anthropic.claude-code",
+      "ms-azuretools.vscode-docker",
+      "ms-vscode-remote.remote-containers",
+      "ms-playwright.playwright",
+      "bierner.markdown-mermaid"
+    ]
+  }
+}

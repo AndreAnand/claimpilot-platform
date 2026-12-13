@@ -1,0 +1,87 @@
+# ClaimPilot local platform: Sprint 1 (Discover + Connect).
+# Repos are expected side by side:  ./claimpilot-platform  ./claimpilot-legacy  ./claimpilot-mcp  ./claimpilot-discovery
+# Start:  make up      Stop:  make down      Reset data:  make reset
+name: claimpilot
+
+x-db-url: &db_url "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+
+  # One-shot job: schema + synthetic data + warehouse views + read-only role
+  seed:
+    image: claimpilot/legacy:dev
+    build: ../claimpilot-legacy
+    command: ["python", "-m", "legacy_claims.seed"]
+    environment:
+      DATABASE_URL: *db_url
+      WAREHOUSE_RO_USER: ${WAREHOUSE_RO_USER}
+      WAREHOUSE_RO_PASSWORD: ${WAREHOUSE_RO_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  # The "customer" legacy system: API + back-office UI + partner pages
+  legacy-api:
+    image: claimpilot/legacy:dev
+    environment:
+      DATABASE_URL: *db_url
+      LEGACY_API_TOKEN: ${LEGACY_API_TOKEN}
+      BACKOFFICE_USER: ${BACKOFFICE_USER}
+      BACKOFFICE_PASSWORD: ${BACKOFFICE_PASSWORD}
+    ports: ["8000:8000"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  # MCP server 1: claims (FastMCP, anti-corruption layer), Streamable HTTP at :8080/mcp
+  claims-mcp:
+    image: claimpilot/claims-mcp:dev
+    build: ../claimpilot-mcp
+    environment:
+      LEGACY_BASE_URL: http://legacy-api:8000
+      LEGACY_API_TOKEN: ${LEGACY_API_TOKEN}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN}
+    volumes:
+      - ../claimpilot-discovery/knowledge-pack:/knowledge-pack:ro
+    ports: ["8080:8080"]
+    depends_on:
+      legacy-api: { condition: service_healthy }
+
+  # MCP server 2: warehouse (MCP Toolbox, curated SQL), Streamable HTTP at :5000/mcp
+  warehouse-mcp:
+    image: us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:${TOOLBOX_VERSION:-1.20.0}
+    command: ["--config", "/app/tools.yaml", "--address", "0.0.0.0", "--port", "5000",
+              "--allowed-hosts", "localhost,127.0.0.1,warehouse-mcp",
+              "--allowed-origins", "http://localhost"]
+    environment:
+      WAREHOUSE_HOST: postgres
+      WAREHOUSE_PORT: "5432"
+      WAREHOUSE_DB: ${POSTGRES_DB}
+      WAREHOUSE_RO_USER: ${WAREHOUSE_RO_USER}
+      WAREHOUSE_RO_PASSWORD: ${WAREHOUSE_RO_PASSWORD}
+    volumes:
+      - ../claimpilot-mcp/toolbox/tools.yaml:/app/tools.yaml:ro
+    ports: ["5000:5000"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  # Optional DB browser:  docker compose --profile tools up -d adminer   -> http://localhost:8081
+  adminer:
+    image: adminer:4
+    profiles: ["tools"]
+    ports: ["8081:8080"]
+    depends_on: [postgres]
+
+volumes:
+  pgdata:
