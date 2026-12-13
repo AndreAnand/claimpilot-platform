@@ -4,7 +4,7 @@
 
 ![ClaimPilot demo: claim number in, cited triage note out, every step traced](docs/demo.gif)
 
-📘 **[Read the complete guide (PDF)](docs/claimpilot-complete-guide.pdf)** · 🌐 **[Project site](https://andreanand.github.io/claimpilot-platform/)**
+🌐 **[Project site](https://andreanand.github.io/claimpilot-platform/)**
 
 **ClaimPilot** is a claims-triage copilot for a fictional French motor insurer, built the way a Forward Deployed Engineer runs a real customer engagement:
 

@@ -12,7 +12,6 @@ The handler enters a claim number. ClaimPilot gathers the evidence through read-
 
 ## Read
 
-- 📘 [The complete guide (PDF, 114 pages)](claimpilot-complete-guide.pdf): the 30 FDE tools explained, then every ClaimPilot component with its source code.
 - 🏗️ [Architecture](architecture.md)
 - 🧭 [Plan](PLAN.md)
 - 🔐 [Connector security reviews](security/connector-reviews.md)
