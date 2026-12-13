@@ -17,6 +17,7 @@ CLAIMS = os.getenv("SMOKE_CLAIMS", "http://claims-mcp:8080/mcp")
 WAREHOUSE = os.getenv("SMOKE_WAREHOUSE", "http://warehouse-mcp:5000/mcp")
 AGENT = os.getenv("SMOKE_AGENT", "http://agent:8090")
 GATEWAY = os.getenv("SMOKE_GATEWAY", "http://litellm:4000")
+PHOENIX = os.getenv("SMOKE_PHOENIX", "http://phoenix:6006")
 TOKEN = os.getenv("LEGACY_API_TOKEN", "dev-legacy-token")
 MCP_TOKEN = os.getenv("MCP_AUTH_TOKEN", "")
 results: list[tuple[str, bool, str]] = []
@@ -59,6 +60,20 @@ def sprint2_checks() -> None:
           f"writer={t['writer']} guard={t['guard']['status']}")
     r7 = agent_triage("SIN-00000007")
     check("agent: routine claim has no security alert", not r7["decision"]["security_alerts"])
+
+    # Sprint 3: traces reach Phoenix (batch export: allow a few seconds)
+    import time
+    found = False
+    for _ in range(10):
+        try:
+            with urllib.request.urlopen(PHOENIX + "/v1/projects", timeout=5) as r:
+                found = any(p["name"] == "claimpilot" for p in json.loads(r.read())["data"])
+        except OSError:
+            found = False
+        if found:
+            break
+        time.sleep(2)
+    check("traces exported to Phoenix (project claimpilot)", found)
 
 
 

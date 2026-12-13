@@ -1,7 +1,7 @@
 GITHUB_USER ?= AndreAnand
-REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent
+REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent claimpilot-evals
 SMOKE_IMAGE := claimpilot/claims-mcp:dev
-.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off
+.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off evals promptfoo golden traces
 
 help:           ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -14,7 +14,7 @@ clone:          ## clone the sibling repos next to this one
 
 up: bootstrap   ## build and start the stack (postgres, seed, legacy-api, claims-mcp, warehouse-mcp, litellm, agent)
 	docker compose up -d --build
-	@./scripts/wait-for.sh http://localhost:8000/health http://localhost:8080/mcp http://localhost:5000/ http://localhost:4000/health/liveliness http://localhost:8090/health
+	@./scripts/wait-for.sh http://localhost:8000/health http://localhost:8080/mcp http://localhost:5000/ http://localhost:4000/health/liveliness http://localhost:8090/health http://localhost:6006/
 	@echo ""
 	@echo "  Legacy API      http://localhost:8000/health"
 	@echo "  Back-office     http://localhost:8000/backoffice   (gestionnaire / demo)"
@@ -22,6 +22,7 @@ up: bootstrap   ## build and start the stack (postgres, seed, legacy-api, claims
 	@echo "  warehouse MCP   http://localhost:5000/mcp"
 	@echo "  LiteLLM gateway http://localhost:4000             (Bearer LITELLM_MASTER_KEY)"
 	@echo "  ClaimPilot      http://localhost:8090             <- the copilot"
+	@echo "  Phoenix traces  http://localhost:6006             (project: claimpilot)"
 
 down:           ## stop the stack (keeps data)
 	docker compose down
@@ -54,3 +55,18 @@ llm-on:         ## switch the copilot to Claude (needs ANTHROPIC_API_KEY in .env
 llm-off:        ## back to the deterministic writer (no model calls)
 	@grep -q '^LLM_MODE=' .env && sed -i 's/^LLM_MODE=.*/LLM_MODE=offline/' .env || echo "LLM_MODE=offline" >> .env
 	docker compose up -d agent
+
+evals:          ## Sprint 3: all eval gates (pytest, DeepEval, decision eval, red team) -> ../claimpilot-evals/reports
+	UID=$$(id -u) GID=$$(id -g) docker compose --profile evals run --rm --build evals
+
+promptfoo:      ## Sprint 3: Promptfoo on the golden set via the live API (summary in reports/)
+	UID=$$(id -u) GID=$$(id -g) docker compose --profile evals run --rm promptfoo
+	UID=$$(id -u) GID=$$(id -g) docker compose --profile evals run --rm --entrypoint python evals \
+	  -m claimpilot_evals.promptfoo_tests --summary
+
+golden:         ## rebuild the golden-set DRAFT from live data (review it before committing!)
+	UID=$$(id -u) GID=$$(id -g) docker compose --profile evals run --rm --entrypoint python evals \
+	  -m claimpilot_evals.build_golden --scan 1200 --per-category 2
+
+traces:         ## open the tracing UI
+	@echo "Open http://localhost:6006  ->  project 'claimpilot'"

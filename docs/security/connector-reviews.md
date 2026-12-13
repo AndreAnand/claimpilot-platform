@@ -94,3 +94,25 @@ One page per connector, the format from the study guide (§7.2). Reviewed agains
 |---|---|---|---|---|
 | Agent | yes (minimised) | yes (quote text) | model provider only, via gateway | Acceptable: no tool can send data elsewhere; output guarded; human decides |
 | Gateway | prompt contents | indirectly | yes (provider) | Keep provider choice under customer control; no other egress |
+
+---
+
+# Sprint 3 additions
+
+## 6. Phoenix (tracing)
+
+| Item | Answer |
+|---|---|
+| Purpose | Audit trail and debugging: one trace per triage (tool calls, decision, writer, guard) |
+| Receives | Span attributes only: claim/policy IDs, tool names and outcomes, decision fields, counts, statuses, token counts. **No note text, no attachment text, no IBAN, no names** |
+| Runs where | Local container; for a customer, their observability backend (OTLP is vendor-neutral) |
+| Retention | Local volume `phoenixdata`; `docker compose down -v` deletes it |
+| Kill switch | Unset `OTEL_EXPORTER_OTLP_ENDPOINT` → no-op tracer |
+
+## Agent changes reviewed
+
+| Change | Security effect |
+|---|---|
+| Detector v2 (normalisation, base64, intent categories) | More attacks reported; still a heuristic, not a control |
+| Allow-list on quote structure | Any unexpected line in a quote is surfaced; untrusted text is **never echoed** into the note (count + line numbers only), so a markdown link cannot render |
+| Rule priority fix (anti-fraud before terminated-policy) | Aligns with §4; regression test added |

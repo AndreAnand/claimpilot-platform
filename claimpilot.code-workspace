@@ -19,6 +19,10 @@
     {
       "name": "3 build (agent)",
       "path": "../claimpilot-agent"
+    },
+    {
+      "name": "5 prove (evals)",
+      "path": "../claimpilot-evals"
     }
   ],
   "settings": {

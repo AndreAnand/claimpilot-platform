@@ -18,14 +18,21 @@ This is the **hub** repo: plan, decisions, security reviews and the one-command 
 
 | Repo | Stage | Status |
 |---|---|---|
-| **claimpilot-platform** (this) | hub | Sprint 1–2 ✅ |
+| **claimpilot-platform** (this) | hub | Sprint 1–3 ✅ |
 | [claimpilot-legacy](../claimpilot-legacy) | simulated customer | Sprint 1 ✅ |
 | [claimpilot-discovery](../claimpilot-discovery) | 1 Discover | Sprint 1 ✅ |
 | [claimpilot-mcp](../claimpilot-mcp) | 2 Connect | Sprint 1 ✅ |
 | [claimpilot-agent](../claimpilot-agent) | 3 Build | Sprint 2 ✅ |
-| claimpilot-evals | 5 Prove | Sprint 3 |
+| [claimpilot-evals](../claimpilot-evals) | 5 Prove | Sprint 3 ✅ |
 | Kubernetes (kind + Helm), gateway | 4 Ship | Sprint 4 |
 | claimpilot-qa-agent, runbook, write-up | 6 Hand off | Sprint 5 |
+
+## Sprint 3 highlights (Prove)
+
+- **Evals without an API key**: 85-case golden set labelled by an independent oracle, decision eval via the live API, red team through the real pipeline, DeepEval with custom deterministic metrics, Promptfoo over HTTP. All gates at 100 %, thresholds fixed beforehand ([policy](../claimpilot-evals/docs/eval-policy.md)).
+- **Four findings, fixed, with before/after reports**: an anti-fraud routing bug shared by the agent *and* the oracle (caught only by a procedure-derived safety metric); injection detection at 25 %; a detector that scored **100 % on known attacks and 0 % on held-out ones** (blocklists overfit), replaced by an allow-list control that surfaces every attack; missing citations.
+- **Tracing**: OpenTelemetry → Phoenix (:6006). Every triage is one trace; eval mismatches link to their trace id.
+- **CI**: fast gates on every push; a full-stack job runs `make up`, `make smoke`, `make evals`, `make promptfoo`.
 
 ## Sprint 2 highlights (Build)
 
@@ -51,10 +58,11 @@ Prerequisites: Docker Desktop, Git, VS Code, `make` (Windows: use WSL2).
 
 ```bash
 mkdir claimpilot && cd claimpilot
-# put (or git clone) the five repos here, side by side, then:
+# put (or git clone) the six repos here, side by side, then:
 cd claimpilot-platform
 make up        # postgres, seed, legacy-api, claims-mcp, warehouse-mcp
-make smoke     # 17/17 checks: MCP protocol + gateway + copilot
+make smoke     # 18/18 checks: MCP protocol + gateway + copilot + traces
+make evals     # Sprint 3 eval gates (containerised)
 code claimpilot.code-workspace
 ```
 
@@ -66,16 +74,17 @@ code claimpilot.code-workspace
 | warehouse MCP | http://localhost:5000/mcp |
 | LiteLLM gateway | http://localhost:4000 (Bearer `LITELLM_MASTER_KEY`) |
 | **ClaimPilot copilot** | **http://localhost:8090** |
+| Phoenix traces | http://localhost:6006 (project `claimpilot`) |
 
-Then follow the hands-on labs: [Sprint 1](docs/LAB-SPRINT-1.md) · [Sprint 2](docs/LAB-SPRINT-2.md).
+Then follow the hands-on labs: [Sprint 1](docs/LAB-SPRINT-1.md) · [Sprint 2](docs/LAB-SPRINT-2.md) · [Sprint 3](docs/LAB-SPRINT-3.md).
 
 ## Documents
 
 - [Plan and sprints](docs/PLAN.md)
 - [Architecture](docs/architecture.md)
-- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md) · [0005 decide in code](docs/adr/0005-decide-in-code-write-with-the-model.md) · [0006 LLM gateway](docs/adr/0006-llm-gateway-litellm.md)
+- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md) · [0005 decide in code](docs/adr/0005-decide-in-code-write-with-the-model.md) · [0006 LLM gateway](docs/adr/0006-llm-gateway-litellm.md) · [0007 eval strategy](docs/adr/0007-eval-strategy.md) · [0008 tracing](docs/adr/0008-tracing-opentelemetry-phoenix.md)
 - [Connector security reviews](docs/security/connector-reviews.md)
 
 ## Make targets
 
-`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`, `llm-on`, `llm-off`.
+`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`, `llm-on`, `llm-off`, `evals`, `promptfoo`, `golden`, `traces`.

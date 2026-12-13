@@ -1,4 +1,4 @@
-# Architecture: end of Sprint 2
+# Architecture: end of Sprint 3
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,11 @@ flowchart LR
   AG -- MCP + token --> CM
   AG -- MCP --> WM
   GW -. ANTHROPIC_API_KEY .-> CL[(Claude API)]
+  AG -. OTLP spans .-> PX[Phoenix :6006]
+  subgraph Prove["Evals (Sprint 3, make evals / CI)"]
+    EV[decision eval · red team · DeepEval] --> AG
+    PF[Promptfoo] --> AG
+  end
 ```
 
 ## Data flow for one triage (implemented in Sprint 2)
@@ -47,4 +52,5 @@ flowchart LR
 | postgres | 5432 | `atlas` DB |
 | litellm | 4000 | OpenAI-compatible, master key |
 | agent | 8090 | `/` web page, `/api/triage`, `/health` |
+| phoenix | 6006 | trace UI + OTLP receiver |
 | adminer (optional) | 8081 | `make db-tools` |

@@ -1,5 +1,5 @@
-# ClaimPilot local platform: Sprint 1 (Discover + Connect) + Sprint 2 (Build).
-# Repos are expected side by side:  claimpilot-platform, -legacy, -discovery, -mcp, -agent
+# ClaimPilot local platform: Sprint 1 (Discover + Connect) + Sprint 2 (Build) + Sprint 3 (Prove).
+# Repos are expected side by side:  claimpilot-platform, -legacy, -discovery, -mcp, -agent, -evals
 # Start:  make up      Stop:  make down      Reset data:  make reset
 name: claimpilot
 
@@ -99,11 +99,62 @@ services:
       LLM_BASE_URL: http://litellm:4000
       LLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-local-only}
       LLM_MODEL: ${LLM_MODEL:-triage-writer}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://phoenix:6006
+      TRACE_PROJECT: claimpilot
     ports: ["8090:8090"]
     depends_on:
       claims-mcp: { condition: service_started }
       warehouse-mcp: { condition: service_started }
       litellm: { condition: service_started }
+      phoenix: { condition: service_started }
+
+  # Tracing UI (OpenTelemetry / OpenInference). Every triage = one trace: tools, decision, writer, guard
+  phoenix:
+    image: arizephoenix/phoenix:${PHOENIX_VERSION:-latest}
+    ports: ["6006:6006"]
+    volumes: [phoenixdata:/mnt/data]
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+
+  # Sprint 3 eval runner (pytest + DeepEval + decision eval + red team). Run with: make evals
+  evals:
+    profiles: ["evals"]
+    image: claimpilot/evals:dev
+    build:
+      context: ../claimpilot-evals
+      additional_contexts:
+        agent: ../claimpilot-agent
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      AGENT_URL: http://agent:8090
+      LEGACY_BASE_URL: http://legacy-api:8000
+      LEGACY_API_TOKEN: ${LEGACY_API_TOKEN}
+      WAREHOUSE_MCP_URL: http://warehouse-mcp:5000/mcp
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ../claimpilot-evals/reports:/work/claimpilot-evals/reports
+      - ../claimpilot-evals/golden:/work/claimpilot-evals/golden
+    depends_on:
+      agent: { condition: service_healthy }
+
+  # Promptfoo against the live API. Shares the agent's network namespace, so localhost:8090 = agent
+  promptfoo:
+    profiles: ["evals"]
+    image: node:22-slim
+    working_dir: /work
+    user: "${UID:-1000}:${GID:-1000}"
+    network_mode: "service:agent"
+    environment:
+      HOME: /tmp
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
+      PROMPTFOO_DISABLE_SHARING: "1"
+    volumes:
+      - ../claimpilot-evals:/work
+    command: ["npx", "-y", "promptfoo@${PROMPTFOO_VERSION:-latest}", "eval", "-c", "promptfoo/promptfooconfig.yaml",
+              "--no-cache", "--no-progress-bar", "-o", "reports/promptfoo-results.json"]
+    depends_on:
+      agent: { condition: service_healthy }
 
   # Optional DB browser:  docker compose --profile tools up -d adminer   -> http://localhost:8081
   adminer:
@@ -114,3 +165,4 @@ services:
 
 volumes:
   pgdata:
+  phoenixdata:
