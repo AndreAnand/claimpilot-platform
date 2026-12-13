@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 from fastmcp import Client
@@ -71,8 +72,10 @@ def sprint2_checks() -> None:
             with urllib.request.urlopen(PHOENIX + "/v1/projects", timeout=5) as r:
                 names = [p["name"] for p in json.loads(r.read()).get("data", [])]
             found, detail = "claimpilot" in names, f"projects={names}"
+        except urllib.error.HTTPError as e:
+            found, detail = False, f"phoenix answered HTTP {e.code}: {e.read()[:200]!r}"
         except (OSError, ValueError, KeyError) as e:
-            found, detail = False, f"phoenix not ready: {type(e).__name__}"
+            found, detail = False, f"phoenix not ready: {type(e).__name__}: {e}"
         if found:
             break
         if time.monotonic() >= next_triage:
