@@ -2,6 +2,10 @@
 
 ![ci](https://github.com/AndreAnand/claimpilot-platform/actions/workflows/ci.yml/badge.svg) ![python](https://img.shields.io/badge/python-3.12-blue) ![mcp](https://img.shields.io/badge/MCP-read--only-6f42c1) ![license](https://img.shields.io/badge/license-MIT-green) ![data](https://img.shields.io/badge/data-100%25%20synthetic-orange)
 
+![ClaimPilot demo: claim number in, cited triage note out, every step traced](docs/demo.gif)
+
+📘 **[Read the complete guide (PDF)](docs/claimpilot-complete-guide.pdf)** · 🌐 **[Project site](https://andreanand.github.io/claimpilot-platform/)**
+
 **ClaimPilot** is a claims-triage copilot for a fictional French motor insurer, built the way a Forward Deployed Engineer runs a real customer engagement:
 
 **Discover → Connect → Build → Ship → Prove → Hand off**
@@ -19,17 +23,17 @@ This is the **hub** repo: plan, decisions, security reviews and the one-command 
 | Repo | Stage | Status |
 |---|---|---|
 | **claimpilot-platform** (this) | hub | Sprint 1–3 ✅ |
-| [claimpilot-legacy](../claimpilot-legacy) | simulated customer | Sprint 1 ✅ |
-| [claimpilot-discovery](../claimpilot-discovery) | 1 Discover | Sprint 1 ✅ |
-| [claimpilot-mcp](../claimpilot-mcp) | 2 Connect | Sprint 1 ✅ |
-| [claimpilot-agent](../claimpilot-agent) | 3 Build | Sprint 2 ✅ |
-| [claimpilot-evals](../claimpilot-evals) | 5 Prove | Sprint 3 ✅ |
+| [claimpilot-legacy](https://github.com/AndreAnand/claimpilot-legacy) | simulated customer | Sprint 1 ✅ |
+| [claimpilot-discovery](https://github.com/AndreAnand/claimpilot-discovery) | 1 Discover | Sprint 1 ✅ |
+| [claimpilot-mcp](https://github.com/AndreAnand/claimpilot-mcp) | 2 Connect | Sprint 1 ✅ |
+| [claimpilot-agent](https://github.com/AndreAnand/claimpilot-agent) | 3 Build | Sprint 2 ✅ |
+| [claimpilot-evals](https://github.com/AndreAnand/claimpilot-evals) | 5 Prove | Sprint 3 ✅ |
 | Kubernetes (kind + Helm), gateway | 4 Ship | Sprint 4 |
 | claimpilot-qa-agent, runbook, write-up | 6 Hand off | Sprint 5 |
 
 ## Sprint 3 highlights (Prove)
 
-- **Evals without an API key**: 85-case golden set labelled by an independent oracle, decision eval via the live API, red team through the real pipeline, DeepEval with custom deterministic metrics, Promptfoo over HTTP. All gates at 100 %, thresholds fixed beforehand ([policy](../claimpilot-evals/docs/eval-policy.md)).
+- **Evals without an API key**: 85-case golden set labelled by an independent oracle, decision eval via the live API, red team through the real pipeline, DeepEval with custom deterministic metrics, Promptfoo over HTTP. All gates at 100 %, thresholds fixed beforehand ([policy](https://github.com/AndreAnand/claimpilot-evals/blob/main/docs/eval-policy.md)).
 - **Four findings, fixed, with before/after reports**: an anti-fraud routing bug shared by the agent *and* the oracle (caught only by a procedure-derived safety metric); injection detection at 25 %; a detector that scored **100 % on known attacks and 0 % on held-out ones** (blocklists overfit), replaced by an allow-list control that surfaces every attack; missing citations.
 - **Tracing**: OpenTelemetry → Phoenix (:6006). Every triage is one trace; eval mismatches link to their trace id.
 - **CI**: fast gates on every push; a full-stack job runs `make up`, `make smoke`, `make evals`, `make promptfoo`.
