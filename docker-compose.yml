@@ -110,7 +110,7 @@ services:
 
   # Tracing UI (OpenTelemetry / OpenInference). Every triage = one trace: tools, decision, writer, guard
   phoenix:
-    image: arizephoenix/phoenix:${PHOENIX_VERSION:-latest}
+    image: arizephoenix/phoenix:${PHOENIX_VERSION:-version-23.0.0}
     ports: ["6006:6006"]
     volumes: [phoenixdata:/mnt/data]
     environment:

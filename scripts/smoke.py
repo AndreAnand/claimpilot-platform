@@ -61,19 +61,25 @@ def sprint2_checks() -> None:
     r7 = agent_triage("SIN-00000007")
     check("agent: routine claim has no security alert", not r7["decision"]["security_alerts"])
 
-    # Sprint 3: traces reach Phoenix (batch export: allow a few seconds)
+    # Sprint 3: traces reach Phoenix. Spans are batch-exported (every ~5 s) and a cold Phoenix on a CI runner
+    # can need longer than a laptop, so wait up to 90 s and send a fresh triage every 15 s while waiting:
+    # spans exported before Phoenix accepted them are not retried.
     import time
-    found = False
-    for _ in range(10):
+    found, detail, deadline, next_triage = False, "", time.monotonic() + 90, time.monotonic() + 15
+    while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(PHOENIX + "/v1/projects", timeout=5) as r:
-                found = any(p["name"] == "claimpilot" for p in json.loads(r.read())["data"])
-        except OSError:
-            found = False
+                names = [p["name"] for p in json.loads(r.read()).get("data", [])]
+            found, detail = "claimpilot" in names, f"projects={names}"
+        except (OSError, ValueError, KeyError) as e:
+            found, detail = False, f"phoenix not ready: {type(e).__name__}"
         if found:
             break
-        time.sleep(2)
-    check("traces exported to Phoenix (project claimpilot)", found)
+        if time.monotonic() >= next_triage:
+            agent_triage("SIN-00000007")
+            next_triage = time.monotonic() + 15
+        time.sleep(3)
+    check("traces exported to Phoenix (project claimpilot)", found, "" if found else detail)
 
 
 
