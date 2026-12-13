@@ -1,0 +1,147 @@
+# The copilot side: model gateway, agent, tracing.
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "litellm" | nindent 4 }}
+  ports: [{ name: http, port: 4000, targetPort: 4000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "cp.selector" "litellm" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "litellm" | nindent 8 }}
+      annotations:
+        checksum/files: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      {{- include "cp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: litellm
+          image: {{ .Values.litellm.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args: ["--config", "/app/config.yaml", "--port", "4000"]
+          env:
+            - { name: ANTHROPIC_API_KEY, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: ANTHROPIC_API_KEY } } }
+            - { name: LITELLM_MASTER_KEY, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: LITELLM_MASTER_KEY } } }
+          ports: [{ containerPort: 4000, name: http }]
+          readinessProbe: { httpGet: { path: /health/liveliness, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health/liveliness, port: http }, initialDelaySeconds: 60, periodSeconds: 15 }
+          startupProbe: { httpGet: { path: /health/liveliness, port: http }, periodSeconds: 5, failureThreshold: 60 }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534       # "nobody" in the litellm-non_root image
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources: {{- toYaml .Values.litellm.resources | nindent 12 }}
+          volumeMounts:
+            - { name: files, mountPath: /app/config.yaml, subPath: litellm.yaml, readOnly: true }
+      volumes:
+        - { name: files, configMap: { name: claimpilot-files } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "agent" | nindent 4 }}
+  ports: [{ name: http, port: 8090, targetPort: 8090 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.agent.replicas }}
+  selector:
+    matchLabels: {{- include "cp.selector" "agent" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "agent" | nindent 8 }}
+    spec:
+      {{- include "cp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: agent
+          image: {{ .Values.agent.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: CLAIMS_MCP_URL, value: "http://claims-mcp:8080/mcp" }
+            - { name: WAREHOUSE_MCP_URL, value: "http://warehouse-mcp:5000/mcp" }
+            - { name: LLM_MODE, value: {{ .Values.agent.llmMode | quote }} }
+            - { name: LLM_MODEL, value: {{ .Values.agent.llmModel | quote }} }
+            - { name: LLM_BASE_URL, value: "http://litellm:4000" }
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://phoenix:6006" }
+            - { name: TRACE_PROJECT, value: claimpilot }
+            - { name: MCP_AUTH_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: MCP_AUTH_TOKEN } } }
+            - { name: LLM_API_KEY, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: LITELLM_MASTER_KEY } } }
+          ports: [{ containerPort: 8090, name: http }]
+          readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 15, periodSeconds: 10 }
+          securityContext: {{- toYaml .Values.appSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.agent.resources | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phoenix
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "phoenix" | nindent 4 }}
+  ports: [{ name: http, port: 6006, targetPort: 6006 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phoenix
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "cp.selector" "phoenix" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "phoenix" | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no legacy *_PORT env vars (Phoenix reads PHOENIX_PORT)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532       # nonroot image variant
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: phoenix
+          image: {{ .Values.phoenix.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - { name: PHOENIX_WORKING_DIR, value: /mnt/data }
+            - { name: PHOENIX_HOST, value: "0.0.0.0" }
+            - { name: PHOENIX_PORT, value: "6006" }
+            # Phoenix 23+ enables auth on non-loopback addresses. Inside the cluster only the agent and the
+            # smoke test may reach it (NetworkPolicy), so auth stays off here; see ADR 0009 for production.
+            - { name: PHOENIX_ENABLE_AUTH, value: "false" }
+          ports: [{ containerPort: 6006, name: http }]
+          readinessProbe: { tcpSocket: { port: http }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: http }, initialDelaySeconds: 30, periodSeconds: 15 }
+          startupProbe: { tcpSocket: { port: http }, periodSeconds: 5, failureThreshold: 60 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources: {{- toYaml .Values.phoenix.resources | nindent 12 }}
+          volumeMounts: [{ name: data, mountPath: /mnt/data }]
+      volumes: [{ name: data, emptyDir: {} }]

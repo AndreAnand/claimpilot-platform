@@ -1,0 +1,32 @@
+{{- if not .Values.secrets.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: claimpilot-secrets
+  labels: {{- include "cp.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  POSTGRES_DB: {{ .Values.secrets.postgresDb | quote }}
+  POSTGRES_USER: {{ .Values.secrets.postgresUser | quote }}
+  POSTGRES_PASSWORD: {{ .Values.secrets.postgresPassword | quote }}
+  WAREHOUSE_RO_USER: {{ .Values.secrets.warehouseRoUser | quote }}
+  WAREHOUSE_RO_PASSWORD: {{ .Values.secrets.warehouseRoPassword | quote }}
+  LEGACY_API_TOKEN: {{ .Values.secrets.legacyApiToken | quote }}
+  BACKOFFICE_USER: {{ .Values.secrets.backofficeUser | quote }}
+  BACKOFFICE_PASSWORD: {{ .Values.secrets.backofficePassword | quote }}
+  MCP_AUTH_TOKEN: {{ .Values.secrets.mcpAuthToken | quote }}
+  LITELLM_MASTER_KEY: {{ .Values.secrets.litellmMasterKey | quote }}
+  ANTHROPIC_API_KEY: {{ .Values.secrets.anthropicApiKey | quote }}
+  DATABASE_URL: {{ printf "postgresql+psycopg://%s:%s@postgres:5432/%s" .Values.secrets.postgresUser .Values.secrets.postgresPassword .Values.secrets.postgresDb | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: claimpilot-files
+  labels: {{- include "cp.labels" . | nindent 4 }}
+data:
+  tools.yaml: {{ required "files.toolboxConfig is required (use make k8s-up)" .Values.files.toolboxConfig | quote }}
+  litellm.yaml: {{ required "files.litellmConfig is required (use make k8s-up)" .Values.files.litellmConfig | quote }}
+  procedure_triage_sinistres_auto.md: {{ required "files.procedure is required (use make k8s-up)" .Values.files.procedure | quote }}
+  smoke.py: {{ .Values.files.smokeScript | quote }}

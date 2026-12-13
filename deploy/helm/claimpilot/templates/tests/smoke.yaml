@@ -1,0 +1,31 @@
+# helm test claimpilot: the same end-to-end smoke checks as `make smoke`, run inside the cluster.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: claimpilot-smoke
+  labels:
+    {{- include "cp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: smoke
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  {{- include "cp.podSecurity" . | nindent 2 }}
+  restartPolicy: Never
+  containers:
+    - name: smoke
+      image: {{ .Values.claimsMcp.image }}
+      imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+      command: ["python", "/scripts/smoke.py"]
+      env:
+        - { name: HOME, value: /tmp }
+        - { name: LEGACY_API_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: LEGACY_API_TOKEN } } }
+        - { name: MCP_AUTH_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: MCP_AUTH_TOKEN } } }
+      securityContext: {{- toYaml .Values.appSecurityContext | nindent 8 }}
+      resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+        - { name: files, mountPath: /scripts/smoke.py, subPath: smoke.py, readOnly: true }
+  volumes:
+    - { name: tmp, emptyDir: {} }
+    - { name: files, configMap: { name: claimpilot-files } }

@@ -1,0 +1,65 @@
+name: k8s
+# Sprint 4: deploy the whole stack to a kind cluster with the Helm chart, run the smoke checks
+# inside the cluster, and prove the NetworkPolicies are enforced.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.17.3 }
+      - name: Lint and render the chart
+        run: |
+          printf 'x: 1\n' > /tmp/f
+          helm lint deploy/helm/claimpilot --strict \
+            --set-file files.toolboxConfig=/tmp/f --set-file files.litellmConfig=/tmp/f --set-file files.procedure=/tmp/f
+          helm template claimpilot deploy/helm/claimpilot -n claimpilot \
+            --set-file files.toolboxConfig=/tmp/f --set-file files.litellmConfig=/tmp/f --set-file files.procedure=/tmp/f \
+            > /tmp/rendered.yaml
+      - name: Validate against the Kubernetes schemas
+        run: |
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary /tmp/rendered.yaml
+
+  kind:
+    runs-on: ubuntu-latest
+    needs: chart
+    timeout-minutes: 40
+    steps:
+      - name: Checkout all ClaimPilot repos side by side
+        run: |
+          for r in legacy discovery mcp agent; do
+            git clone --depth 1 "https://github.com/${{ github.repository_owner }}/claimpilot-$r.git" "claimpilot-$r"
+          done
+      - uses: actions/checkout@v4
+        with: { path: claimpilot-platform }
+      - uses: azure/setup-helm@v4
+        with: { version: v3.17.3 }
+      - uses: helm/kind-action@v1
+        with:
+          version: v0.27.0
+          cluster_name: claimpilot
+          config: claimpilot-platform/deploy/kind/cluster.yaml
+      - name: Build, load and install
+        working-directory: claimpilot-platform
+        run: cp .env.example .env && make k8s-up
+      - name: Smoke checks inside the cluster (helm test)
+        working-directory: claimpilot-platform
+        run: make k8s-smoke
+      - name: NetworkPolicies are enforced
+        working-directory: claimpilot-platform
+        run: make k8s-netpol-test
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n claimpilot get pods,jobs,svc,netpol -o wide || true
+          kubectl -n claimpilot get events --sort-by=.lastTimestamp | tail -40 || true
+          for p in $(kubectl -n claimpilot get pods -o name); do
+            echo "===== $p"; kubectl -n claimpilot logs "$p" --all-containers --tail=40 || true
+          done

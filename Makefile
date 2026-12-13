@@ -1,10 +1,11 @@
 GITHUB_USER ?= AndreAnand
 REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent claimpilot-evals
 SMOKE_IMAGE := claimpilot/claims-mcp:dev
-.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off evals promptfoo golden traces
+.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off evals promptfoo golden traces \
+        k8s-up k8s-images k8s-install k8s-smoke k8s-netpol-test k8s-ui k8s-down
 
 help:           ## list targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 bootstrap:      ## first run: create .env from the example
 	@test -f .env || (cp .env.example .env && echo "created .env (local demo values)")
@@ -70,3 +71,41 @@ golden:         ## rebuild the golden-set DRAFT from live data (review it before
 
 traces:         ## open the tracing UI
 	@echo "Open http://localhost:6006  ->  project 'claimpilot'"
+
+# ---- Sprint 4: Kubernetes (kind + Helm). Needs: docker, kind, kubectl, helm. ADR 0009.
+K8S_CLUSTER ?= claimpilot
+K8S_NS ?= claimpilot
+K8S_IMAGES := claimpilot/legacy:dev claimpilot/claims-mcp:dev claimpilot/agent:dev
+CHART := deploy/helm/claimpilot
+
+k8s-up: k8s-images k8s-install  ## create the kind cluster, load images, install the chart
+
+k8s-images: bootstrap  ## build our images and load them into kind
+	@kind get clusters | grep -qx $(K8S_CLUSTER) || kind create cluster --config deploy/kind/cluster.yaml
+	docker compose build seed claims-mcp agent
+	kind load docker-image --name $(K8S_CLUSTER) $(K8S_IMAGES)
+
+k8s-install:    ## helm upgrade --install, then wait for the seed job and every deployment
+	helm upgrade --install claimpilot $(CHART) -n $(K8S_NS) --create-namespace \
+	  --set-file files.toolboxConfig=../claimpilot-mcp/toolbox/tools.yaml \
+	  --set-file files.litellmConfig=../claimpilot-agent/gateway/litellm.yaml \
+	  --set-file files.procedure=../claimpilot-discovery/knowledge-pack/procedure_triage_sinistres_auto.md \
+	  --set-file files.smokeScript=scripts/smoke.py
+	kubectl -n $(K8S_NS) wait --for=condition=complete job/seed --timeout=300s
+	kubectl -n $(K8S_NS) rollout status statefulset/postgres --timeout=300s
+	kubectl -n $(K8S_NS) wait --for=condition=available deploy --all --timeout=420s
+
+k8s-smoke:      ## the smoke checks, run inside the cluster as a Helm test
+	helm test claimpilot -n $(K8S_NS) --logs --timeout 5m
+
+k8s-netpol-test: ## prove the NetworkPolicies are enforced (forbidden flows fail, allowed flows work)
+	NS=$(K8S_NS) ./scripts/k8s-netpol-test.sh
+
+k8s-ui:         ## open the copilot (8090) and Phoenix (6006) on localhost
+	@echo "Copilot http://localhost:8090   Phoenix http://localhost:6006   (Ctrl+C to stop)"
+	kubectl -n $(K8S_NS) port-forward svc/agent 8090:8090 & \
+	kubectl -n $(K8S_NS) port-forward svc/phoenix 6006:6006
+
+k8s-down:       ## delete the kind cluster
+	kind delete cluster --name $(K8S_CLUSTER)
+

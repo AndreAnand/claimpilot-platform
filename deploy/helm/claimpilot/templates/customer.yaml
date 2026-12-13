@@ -1,0 +1,147 @@
+# The simulated customer side: legacy API and the two read-only MCP connectors.
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-api
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "legacy-api" | nindent 4 }}
+  ports: [{ name: http, port: 8000, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-api
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "cp.selector" "legacy-api" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "legacy-api" | nindent 8 }}
+    spec:
+      {{- include "cp.podSecurity" . | nindent 6 }}
+      initContainers: {{- include "cp.waitForSeed" . | nindent 8 }}
+      containers:
+        - name: legacy-api
+          image: {{ .Values.legacy.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: DATABASE_URL } } }
+            - { name: LEGACY_API_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: LEGACY_API_TOKEN } } }
+            - { name: BACKOFFICE_USER, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: BACKOFFICE_USER } } }
+            - { name: BACKOFFICE_PASSWORD, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: BACKOFFICE_PASSWORD } } }
+          ports: [{ containerPort: 8000, name: http }]
+          readinessProbe: { httpGet: { path: /health, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 20, periodSeconds: 10 }
+          securityContext: {{- toYaml .Values.appSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.legacy.resources | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: claims-mcp
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "claims-mcp" | nindent 4 }}
+  ports: [{ name: http, port: 8080, targetPort: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: claims-mcp
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "cp.selector" "claims-mcp" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "claims-mcp" | nindent 8 }}
+      annotations:
+        checksum/files: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      {{- include "cp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: claims-mcp
+          image: {{ .Values.claimsMcp.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: LEGACY_BASE_URL, value: "http://legacy-api:8000" }
+            - { name: KNOWLEDGE_PACK_DIR, value: /knowledge-pack }
+            - { name: LEGACY_API_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: LEGACY_API_TOKEN } } }
+            - { name: MCP_AUTH_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: MCP_AUTH_TOKEN } } }
+          ports: [{ containerPort: 8080, name: http }]
+          # MCP endpoints answer 401/406 to a plain GET; a TCP check proves the server is listening.
+          readinessProbe: { tcpSocket: { port: http }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: http }, initialDelaySeconds: 15, periodSeconds: 10 }
+          securityContext: {{- toYaml .Values.appSecurityContext | nindent 12 }}
+          resources: {{- toYaml .Values.claimsMcp.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - name: files
+              mountPath: /knowledge-pack/procedure_triage_sinistres_auto.md
+              subPath: procedure_triage_sinistres_auto.md
+              readOnly: true
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: files, configMap: { name: claimpilot-files } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: warehouse-mcp
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "cp.selector" "warehouse-mcp" | nindent 4 }}
+  ports: [{ name: http, port: 5000, targetPort: 5000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warehouse-mcp
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "cp.selector" "warehouse-mcp" | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "cp.selector" "warehouse-mcp" | nindent 8 }}
+      annotations:
+        checksum/files: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      {{- include "cp.podSecurity" . | nindent 6 }}
+      initContainers: {{- include "cp.waitForSeed" . | nindent 8 }}
+      containers:
+        - name: warehouse-mcp
+          image: {{ .Values.warehouseMcp.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          args: ["--config", "/app/tools.yaml", "--address", "0.0.0.0", "--port", "5000",
+                 "--allowed-hosts", "localhost,127.0.0.1,warehouse-mcp,warehouse-mcp.{{ .Release.Namespace }}.svc",
+                 "--allowed-origins", "http://localhost"]
+          env:
+            - { name: WAREHOUSE_HOST, value: postgres }
+            - { name: WAREHOUSE_PORT, value: "5432" }
+            - { name: WAREHOUSE_DB, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: POSTGRES_DB } } }
+            - { name: WAREHOUSE_RO_USER, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: WAREHOUSE_RO_USER } } }
+            - { name: WAREHOUSE_RO_PASSWORD, valueFrom: { secretKeyRef: { name: {{ include "cp.secretName" . }}, key: WAREHOUSE_RO_PASSWORD } } }
+          ports: [{ containerPort: 5000, name: http }]
+          readinessProbe: { tcpSocket: { port: http }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: http }, initialDelaySeconds: 15, periodSeconds: 10 }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources: {{- toYaml .Values.warehouseMcp.resources | nindent 12 }}
+          volumeMounts:
+            - { name: files, mountPath: /app/tools.yaml, subPath: tools.yaml, readOnly: true }
+      volumes:
+        - { name: files, configMap: { name: claimpilot-files } }
