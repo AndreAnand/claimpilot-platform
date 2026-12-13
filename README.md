@@ -18,14 +18,23 @@ This is the **hub** repo: plan, decisions, security reviews and the one-command 
 
 | Repo | Stage | Status |
 |---|---|---|
-| **claimpilot-platform** (this) | hub | Sprint 1 ✅ |
+| **claimpilot-platform** (this) | hub | Sprint 1–2 ✅ |
 | [claimpilot-legacy](../claimpilot-legacy) | simulated customer | Sprint 1 ✅ |
 | [claimpilot-discovery](../claimpilot-discovery) | 1 Discover | Sprint 1 ✅ |
 | [claimpilot-mcp](../claimpilot-mcp) | 2 Connect | Sprint 1 ✅ |
-| claimpilot-agent | 3 Build | Sprint 2 |
+| [claimpilot-agent](../claimpilot-agent) | 3 Build | Sprint 2 ✅ |
 | claimpilot-evals | 5 Prove | Sprint 3 |
 | Kubernetes (kind + Helm), gateway | 4 Ship | Sprint 4 |
 | claimpilot-qa-agent, runbook, write-up | 6 Hand off | Sprint 5 |
+
+## Sprint 2 highlights (Build)
+
+- **The copilot:** a handler enters a claim number at http://localhost:8090 and gets a cited triage note.
+- **Decide in code, write with the model, guard the output** (ADR 0005): procedure rules and quote arithmetic are code with tests; Claude only writes; a guard rejects contradictory or unsafe drafts and falls back to a deterministic note.
+- **Sprint 1 gap closed:** the baseline run resisted the planted injection but did not report it. The **Security alerts** section is now written by code, so it is always reported.
+- **Model gateway** (ADR 0006): LiteLLM routes model names to providers with fallbacks; a hostile mock model proves the guard works without any API key.
+- **Runs with or without a key:** `LLM_MODE=offline` (default) or `make llm-on`.
+- **17/17 smoke checks**, 28 agent tests; 61 real claims triaged with the guard passing on all.
 
 ## Sprint 1 highlights
 
@@ -42,10 +51,10 @@ Prerequisites: Docker Desktop, Git, VS Code, `make` (Windows: use WSL2).
 
 ```bash
 mkdir claimpilot && cd claimpilot
-# put (or git clone) the four repos here, side by side, then:
+# put (or git clone) the five repos here, side by side, then:
 cd claimpilot-platform
 make up        # postgres, seed, legacy-api, claims-mcp, warehouse-mcp
-make smoke     # 9/9 checks through the MCP protocol
+make smoke     # 17/17 checks: MCP protocol + gateway + copilot
 code claimpilot.code-workspace
 ```
 
@@ -55,16 +64,18 @@ code claimpilot.code-workspace
 | Back-office | http://localhost:8000/backoffice (gestionnaire / demo) |
 | claims MCP | http://localhost:8080/mcp (Bearer `MCP_AUTH_TOKEN` from `.env`) |
 | warehouse MCP | http://localhost:5000/mcp |
+| LiteLLM gateway | http://localhost:4000 (Bearer `LITELLM_MASTER_KEY`) |
+| **ClaimPilot copilot** | **http://localhost:8090** |
 
-Then follow the **hands-on lab**: [`docs/LAB-SPRINT-1.md`](docs/LAB-SPRINT-1.md).
+Then follow the hands-on labs: [Sprint 1](docs/LAB-SPRINT-1.md) · [Sprint 2](docs/LAB-SPRINT-2.md).
 
 ## Documents
 
 - [Plan and sprints](docs/PLAN.md)
 - [Architecture](docs/architecture.md)
-- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md)
+- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md) · [0005 decide in code](docs/adr/0005-decide-in-code-write-with-the-model.md) · [0006 LLM gateway](docs/adr/0006-llm-gateway-litellm.md)
 - [Connector security reviews](docs/security/connector-reviews.md)
 
 ## Make targets
 
-`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`.
+`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`, `llm-on`, `llm-off`.

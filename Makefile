@@ -1,7 +1,7 @@
 GITHUB_USER ?= AndreAnand
-REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp
+REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent
 SMOKE_IMAGE := claimpilot/claims-mcp:dev
-.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools
+.PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off
 
 help:           ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -12,14 +12,16 @@ bootstrap:      ## first run: create .env from the example
 clone:          ## clone the sibling repos next to this one
 	@for r in $(REPOS); do test -d ../$$r || git clone https://github.com/$(GITHUB_USER)/$$r.git ../$$r; done
 
-up: bootstrap   ## build and start the stack (postgres, seed, legacy-api, claims-mcp, warehouse-mcp)
+up: bootstrap   ## build and start the stack (postgres, seed, legacy-api, claims-mcp, warehouse-mcp, litellm, agent)
 	docker compose up -d --build
-	@./scripts/wait-for.sh http://localhost:8000/health http://localhost:8080/mcp http://localhost:5000/
+	@./scripts/wait-for.sh http://localhost:8000/health http://localhost:8080/mcp http://localhost:5000/ http://localhost:4000/health/liveliness http://localhost:8090/health
 	@echo ""
 	@echo "  Legacy API      http://localhost:8000/health"
 	@echo "  Back-office     http://localhost:8000/backoffice   (gestionnaire / demo)"
 	@echo "  claims MCP      http://localhost:8080/mcp          (Bearer MCP_AUTH_TOKEN)"
 	@echo "  warehouse MCP   http://localhost:5000/mcp"
+	@echo "  LiteLLM gateway http://localhost:4000             (Bearer LITELLM_MASTER_KEY)"
+	@echo "  ClaimPilot      http://localhost:8090             <- the copilot"
 
 down:           ## stop the stack (keeps data)
 	docker compose down
@@ -43,3 +45,12 @@ discover:       ## run the Discover stage against the running stack
 
 db-tools:       ## start Adminer on http://localhost:8081 (server: postgres)
 	docker compose --profile tools up -d adminer
+
+llm-on:         ## switch the copilot to Claude (needs ANTHROPIC_API_KEY in .env)
+	@grep -q '^ANTHROPIC_API_KEY=.\+' .env || (echo "Set ANTHROPIC_API_KEY in .env first" && exit 1)
+	@grep -q '^LLM_MODE=' .env && sed -i 's/^LLM_MODE=.*/LLM_MODE=llm/' .env || echo "LLM_MODE=llm" >> .env
+	docker compose up -d litellm agent
+
+llm-off:        ## back to the deterministic writer (no model calls)
+	@grep -q '^LLM_MODE=' .env && sed -i 's/^LLM_MODE=.*/LLM_MODE=offline/' .env || echo "LLM_MODE=offline" >> .env
+	docker compose up -d agent

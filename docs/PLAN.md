@@ -34,7 +34,7 @@ Show, with running code and decision records, that I can:
 | `claimpilot-legacy` | (customer) | The simulated customer world: legacy API, back-office UI, warehouse, documents |
 | `claimpilot-discovery` | 1 Discover | Knowledge pack: document conversion, API gap analysis, garage-page extraction, Playwright exploration playbook |
 | `claimpilot-mcp` | 2 Connect | MCP servers: `claims` (FastMCP, anti-corruption layer over the legacy API) and `warehouse` (MCP Toolbox, curated SQL) |
-| `claimpilot-agent` | 3 Build | Copilot API + UI, triage Skill, LiteLLM gateway |
+| `claimpilot-agent` | 3 Build | Copilot API + UI, triage Skill, LiteLLM gateway (Sprint 2 ✅) |
 | `claimpilot-evals` | 5 Prove | Golden set, Promptfoo + DeepEval, red-team, CI gate |
 | `claimpilot-qa-agent` | Differentiator | Agent that turns specs into Playwright tests for ClaimPilot itself |
 
@@ -42,8 +42,8 @@ Show, with running code and decision records, that I can:
 
 | Sprint | Stage | Deliverables | Showcase evidence |
 |---|---|---|---|
-| **1** | Discover + Connect | legacy, discovery and mcp repos; Compose stack; ADRs 0001–0004 | `make up` works; knowledge pack; API gap report; MCP tools tested; connector security reviews |
-| 2 | Build | `claimpilot-agent`: triage Skill, LiteLLM proxy, Context7 in dev, UI | Demo: claim ID → triage note with citations |
+| **1 ✅** | Discover + Connect | legacy, discovery and mcp repos; Compose stack; ADRs 0001–0004 | `make up` works; knowledge pack; API gap report; MCP tools tested; connector security reviews |
+| **2 ✅** | Build | `claimpilot-agent`: rules in code, Claude via LiteLLM, guard, code-owned Security alerts, UI; simulator fix (ST-04) | Demo: claim ID → cited note; Sprint 1 gap (injection not reported) closed; 17/17 smoke |
 | 3 | Prove | `claimpilot-evals`: 60-case golden set, Promptfoo + DeepEval in CI, red-team incl. the planted PDF injection, Langfuse tracing | Eval scores in README, red-team finding + fix, trace screenshots |
 | 4 | Ship | kind cluster, Helm chart, Docker MCP Gateway, Terraform (local providers), Grafana | `make k8s-up`; dashboards; runbook game-day |
 | 5 | Hand off + QA agent | Spec Kit specs, Mermaid diagrams, runbook, `claimpilot-qa-agent`, write-up and 3-minute demo video | Portfolio page + video |

@@ -1,5 +1,5 @@
-# ClaimPilot local platform: Sprint 1 (Discover + Connect).
-# Repos are expected side by side:  ./claimpilot-platform  ./claimpilot-legacy  ./claimpilot-mcp  ./claimpilot-discovery
+# ClaimPilot local platform: Sprint 1 (Discover + Connect) + Sprint 2 (Build).
+# Repos are expected side by side:  claimpilot-platform, -legacy, -discovery, -mcp, -agent
 # Start:  make up      Stop:  make down      Reset data:  make reset
 name: claimpilot
 
@@ -75,6 +75,35 @@ services:
     ports: ["5000:5000"]
     depends_on:
       seed: { condition: service_completed_successfully }
+
+  # Model gateway (LiteLLM): model names -> providers, fallbacks, retries. OpenAI-compatible API on :4000
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-stable}
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-local-only}
+    volumes:
+      - ../claimpilot-agent/gateway/litellm.yaml:/app/config.yaml:ro
+    ports: ["4000:4000"]
+
+  # The copilot: web page + API on :8090. LLM_MODE=offline needs no key; llm uses Claude via litellm
+  agent:
+    image: claimpilot/agent:dev
+    build: ../claimpilot-agent
+    environment:
+      CLAIMS_MCP_URL: http://claims-mcp:8080/mcp
+      WAREHOUSE_MCP_URL: http://warehouse-mcp:5000/mcp
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN}
+      LLM_MODE: ${LLM_MODE:-offline}
+      LLM_BASE_URL: http://litellm:4000
+      LLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-local-only}
+      LLM_MODEL: ${LLM_MODEL:-triage-writer}
+    ports: ["8090:8090"]
+    depends_on:
+      claims-mcp: { condition: service_started }
+      warehouse-mcp: { condition: service_started }
+      litellm: { condition: service_started }
 
   # Optional DB browser:  docker compose --profile tools up -d adminer   -> http://localhost:8081
   adminer:

@@ -56,3 +56,41 @@ One page per connector, the format from the study guide (§7.2). Reviewed agains
 | warehouse MCP | yes (aggregates + claim-level signals) | no | no | OK |
 | Discovery tools | yes (docs) | yes | optional (Firecrawl/Exa) | Keep vendor tools off customer-confidential inputs |
 | Copilot agent (Sprint 2) | yes | yes | **must stay no**, or human approval on any send | Design constraint for Sprint 2 |
+
+---
+
+# Sprint 2 additions
+
+## 4. ClaimPilot agent (copilot web app + API)
+
+| Item | Answer |
+|---|---|
+| Purpose | Produce a cited triage note for one claim; the handler decides |
+| Reads | Only through the two MCP servers (claims, warehouse); no direct DB or legacy access |
+| Writes | **Nothing** in customer systems. Returns a note; logs one JSON line per triage |
+| Untrusted input | Attachment text (via claims MCP). Numbers parsed with strict patterns; injection scanned twice (connector + agent); model receives it inside `<untrusted_document>` |
+| Output controls | Decision computed in code; guard rejects contradictory/unsafe drafts → template fallback; Security alerts and Sources written by code |
+| External communication | Only to the LiteLLM gateway (model calls). No email, no Slack, no outbound tools |
+| Personal data | Minimised upstream (no IBAN, no holder name); guard also blocks IBAN patterns |
+| Credentials | `MCP_AUTH_TOKEN` (claims MCP), `LITELLM_MASTER_KEY` (gateway). No provider key in the agent |
+| Logging | `event: triage` JSON line: trace id, claim, next step, score, alert count, writer, guard status, timings |
+| Kill switch | `make llm-off` (no model calls) or `docker compose stop agent` |
+
+## 5. LiteLLM gateway
+
+| Item | Answer |
+|---|---|
+| Purpose | Route model names to providers; retries; fallbacks |
+| Holds | `ANTHROPIC_API_KEY` (only component that does) |
+| Sends | Prompt = triage skill + decision + minimised evidence + quoted attachment text. **No IBAN, no holder name** |
+| Data residency | Provider endpoint configurable in `gateway/litellm.yaml` (e.g. EU-hosted deployment for a real customer) |
+| Auth | Master key required (`401` without it, verified) |
+| Logging | Container logs; Langfuse callback in Sprint 3 |
+| Kill switch | `make llm-off`, or stop the container (agent falls back to template) |
+
+## Trifecta check (end of Sprint 2)
+
+| Component | Private data | Untrusted content | External comms | Verdict |
+|---|---|---|---|---|
+| Agent | yes (minimised) | yes (quote text) | model provider only, via gateway | Acceptable: no tool can send data elsewhere; output guarded; human decides |
+| Gateway | prompt contents | indirectly | yes (provider) | Keep provider choice under customer control; no other egress |
