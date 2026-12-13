@@ -12,6 +12,7 @@ The handler enters a claim number. ClaimPilot gathers the evidence through read-
 
 ## Read
 
+- 🧭 [Engineering manager's view](engineering-manager-view.md): plan, team, cost per note, metrics, risks, decisions
 - 🏗️ [Architecture](architecture.md)
 - 🧭 [Plan](PLAN.md)
 - 🔐 [Connector security reviews](security/connector-reviews.md)
