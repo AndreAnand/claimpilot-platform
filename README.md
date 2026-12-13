@@ -1,6 +1,6 @@
 # ClaimPilot: an FDE engagement, in code
 
-![ci](https://github.com/AndreAnand/claimpilot-platform/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/AndreAnand/claimpilot-platform/actions/workflows/ci.yml/badge.svg) ![python](https://img.shields.io/badge/python-3.12-blue) ![mcp](https://img.shields.io/badge/MCP-read--only-6f42c1) ![license](https://img.shields.io/badge/license-MIT-green) ![data](https://img.shields.io/badge/data-100%25%20synthetic-orange)
 
 **ClaimPilot** is a claims-triage copilot for a fictional French motor insurer, built the way a Forward Deployed Engineer runs a real customer engagement:
 
