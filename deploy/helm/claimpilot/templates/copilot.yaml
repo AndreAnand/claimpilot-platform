@@ -117,6 +117,7 @@ spec:
       labels: {{- include "cp.selector" "phoenix" | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false   # no legacy *_PORT env vars (Phoenix reads PHOENIX_PORT)
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532       # nonroot image variant
@@ -130,6 +131,7 @@ spec:
           env:
             - { name: PHOENIX_WORKING_DIR, value: /mnt/data }
             - { name: PHOENIX_HOST, value: "0.0.0.0" }
+            - { name: PHOENIX_PORT, value: "6006" }
             # Phoenix 23+ enables auth on non-loopback addresses. Inside the cluster only the agent and the
             # smoke test may reach it (NetworkPolicy), so auth stays off here; see ADR 0009 for production.
             - { name: PHOENIX_ENABLE_AUTH, value: "false" }

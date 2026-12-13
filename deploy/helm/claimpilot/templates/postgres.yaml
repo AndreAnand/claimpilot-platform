@@ -22,6 +22,7 @@ spec:
       labels: {{- include "cp.selector" "postgres" | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false   # no legacy *_PORT env vars (Phoenix reads PHOENIX_PORT)
       securityContext:
         runAsNonRoot: true
         runAsUser: 70          # postgres user in the alpine image

@@ -18,6 +18,7 @@ app.kubernetes.io/component: {{ . }}
 securityContext:
   seccompProfile: { type: RuntimeDefault }
 automountServiceAccountToken: false
+enableServiceLinks: false
 {{- end }}
 
 {{/* Wait until the seed job has created the read-only warehouse role (the last thing it does). */}}
