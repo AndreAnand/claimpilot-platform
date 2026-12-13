@@ -140,7 +140,7 @@ services:
   # Promptfoo against the live API. Shares the agent's network namespace, so localhost:8090 = agent
   promptfoo:
     profiles: ["evals"]
-    image: node:22-slim
+    image: node:26-slim
     working_dir: /work
     user: "${UID:-1000}:${GID:-1000}"
     network_mode: "service:agent"
