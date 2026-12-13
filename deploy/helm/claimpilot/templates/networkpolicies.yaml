@@ -1,0 +1,96 @@
+{{- if .Values.networkPolicies.enabled }}
+{{- /*
+Deny by default, then allow only the flows in the architecture diagram:
+
+  smoke ──► every service (test pod only)
+  agent ──► claims-mcp ──► legacy-api ──► postgres
+  agent ──► warehouse-mcp ─────────────► postgres
+  agent ──► litellm ──► internet :443 (model provider)      seed ──► postgres
+  agent ──► phoenix
+
+The agent cannot reach the database or the legacy API directly, and only the gateway may leave the cluster.
+*/ -}}
+{{- $flows := dict
+  "seed"          (list "postgres")
+  "legacy-api"    (list "postgres")
+  "warehouse-mcp" (list "postgres")
+  "claims-mcp"    (list "legacy-api")
+  "agent"         (list "claims-mcp" "warehouse-mcp" "litellm" "phoenix")
+  "smoke"         (list "legacy-api" "claims-mcp" "warehouse-mcp" "litellm" "agent" "phoenix")
+}}
+{{- $ports := dict "postgres" 5432 "legacy-api" 8000 "claims-mcp" 8080 "warehouse-mcp" 5000 "litellm" 4000 "agent" 8090 "phoenix" 6006 }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+{{- range $src, $dsts := $flows }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-{{ $src }}
+  labels: {{- include "cp.labels" $ | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/component: {{ $src }} } }
+  policyTypes: ["Egress"]
+  egress:
+    {{- range $dst := $dsts }}
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/component: {{ $dst }} } } }]
+      ports: [{ protocol: TCP, port: {{ get $ports $dst }} }]
+    {{- end }}
+{{- end }}
+{{- range $dst, $port := $ports }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-{{ $dst }}
+  labels: {{- include "cp.labels" $ | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/component: {{ $dst }} } }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        {{- range $src, $dsts := $flows }}
+        {{- if has $dst $dsts }}
+        - podSelector: { matchLabels: { app.kubernetes.io/component: {{ $src }} } }
+        {{- end }}
+        {{- end }}
+      ports: [{ protocol: TCP, port: {{ $port }} }]
+{{- end }}
+---
+# Pods waiting for the seed (init containers in legacy-api and warehouse-mcp) already reach postgres
+# through their own egress rules above. The model gateway is the only way out of the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-litellm-model-provider
+  labels: {{- include "cp.labels" . | nindent 4 }}
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/component: litellm } }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicies.modelEgressCidr }}
+            except: {{- toYaml .Values.networkPolicies.privateRanges | nindent 14 }}
+      ports: [{ protocol: TCP, port: 443 }]
+{{- end }}

@@ -31,6 +31,12 @@ This is the **hub** repo: plan, decisions, security reviews and the one-command 
 | Kubernetes (kind + Helm), gateway | 4 Ship | Sprint 4 |
 | claimpilot-qa-agent, runbook, write-up | 6 Hand off | Sprint 5 |
 
+## Sprint 4 highlights (Ship, in progress)
+
+- **Kubernetes**: one Helm chart for the whole product on a local kind cluster (`make k8s-up`), health probes, resource limits, non-root and read-only containers, pinned images.
+- **Deny-by-default networking**: the copilot cannot reach the database or the legacy API directly; only the model gateway may leave the cluster. **Proved on every PR** by `make k8s-netpol-test`, not just declared.
+- **Smoke checks inside the cluster** as a Helm test. Decision record: [ADR 0009](docs/adr/0009-kubernetes-helm-network-policies.md).
+
 ## Sprint 3 highlights (Prove)
 
 - **Evals without an API key**: 85-case golden set labelled by an independent oracle, decision eval via the live API, red team through the real pipeline, DeepEval with custom deterministic metrics, Promptfoo over HTTP. All gates at 100 %, thresholds fixed beforehand ([policy](https://github.com/AndreAnand/claimpilot-evals/blob/main/docs/eval-policy.md)).
@@ -80,15 +86,25 @@ code claimpilot.code-workspace
 | **ClaimPilot copilot** | **http://localhost:8090** |
 | Phoenix traces | http://localhost:6006 (project `claimpilot`) |
 
+**On Kubernetes** (needs `kind`, `kubectl`, `helm` as well):
+
+```bash
+make k8s-up            # kind cluster + images + Helm install
+make k8s-smoke         # smoke checks inside the cluster
+make k8s-netpol-test   # forbidden network flows fail, allowed ones work
+make k8s-ui            # copilot on :8090, Phoenix on :6006
+make k8s-down
+```
+
 Then follow the hands-on labs: [Sprint 1](docs/LAB-SPRINT-1.md) · [Sprint 2](docs/LAB-SPRINT-2.md) · [Sprint 3](docs/LAB-SPRINT-3.md).
 
 ## Documents
 
 - [Plan and sprints](docs/PLAN.md)
 - [Architecture](docs/architecture.md)
-- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md) · [0005 decide in code](docs/adr/0005-decide-in-code-write-with-the-model.md) · [0006 LLM gateway](docs/adr/0006-llm-gateway-litellm.md) · [0007 eval strategy](docs/adr/0007-eval-strategy.md) · [0008 tracing](docs/adr/0008-tracing-opentelemetry-phoenix.md)
+- ADRs: [0001 repos](docs/adr/0001-separate-repos-with-a-hub.md) · [0002 legacy simulator](docs/adr/0002-python-legacy-simulator.md) · [0003 curated SQL](docs/adr/0003-curated-sql-via-toolbox.md) · [0004 Compose then Kubernetes](docs/adr/0004-compose-first-kubernetes-later.md) · [0005 decide in code](docs/adr/0005-decide-in-code-write-with-the-model.md) · [0006 LLM gateway](docs/adr/0006-llm-gateway-litellm.md) · [0007 eval strategy](docs/adr/0007-eval-strategy.md) · [0008 tracing](docs/adr/0008-tracing-opentelemetry-phoenix.md) · [0009 Kubernetes](docs/adr/0009-kubernetes-helm-network-policies.md)
 - [Connector security reviews](docs/security/connector-reviews.md)
 
 ## Make targets
 
-`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`, `llm-on`, `llm-off`, `evals`, `promptfoo`, `golden`, `traces`.
+`make help` lists them: `up`, `down`, `reset`, `logs`, `ps`, `smoke`, `discover`, `db-tools`, `clone`, `llm-on`, `llm-off`, `evals`, `promptfoo`, `golden`, `traces`, and for Kubernetes `k8s-up`, `k8s-smoke`, `k8s-netpol-test`, `k8s-ui`, `k8s-down`.

@@ -78,7 +78,7 @@ services:
 
   # Model gateway (LiteLLM): model names -> providers, fallbacks, retries. OpenAI-compatible API on :4000
   litellm:
-    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-stable}
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:v1.99.0}   # pinned: main-stable is deprecated upstream
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

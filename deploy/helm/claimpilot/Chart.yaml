@@ -1,0 +1,7 @@
+apiVersion: v2
+name: claimpilot
+description: ClaimPilot claims-triage copilot and its simulated customer systems (synthetic data). Sprint 4, Ship.
+type: application
+version: 0.4.0
+appVersion: "sprint-4"
+home: https://github.com/AndreAnand/claimpilot-platform
