@@ -27,6 +27,12 @@ make k8s-gameday      # on the kind cluster (also runs in CI after the network-p
 
 The report is written to `reports/gameday-gateway-down.md` (and `.json` with every row). In CI it is attached to the `k8s` workflow run as the `gameday-gateway-down` artifact.
 
+## Gateway hangs (`make gameday-slow`, `make k8s-gameday-slow`)
+
+**Why.** A dead gateway fails in milliseconds. A *hung* one (overloaded provider, half-open proxy) accepts the connection and never answers, and the handler waits for as long as the client's timeout allows. The fault replaces LiteLLM with a pod (or container) that carries LiteLLM's labels and network alias, accepts every connection and never replies.
+
+**Hypothesis.** With the gateway hung, every triage still answers with the same decision and a template note, within **25 s** (p95), and the handler never waits longer than 60 s. Six claims, three phases; a phase stops at the first request with no answer within 60 s.
+
 ## Results
 
 | Date | Target | Verdict | Report |
@@ -35,6 +41,5 @@ The report is written to `reports/gameday-gateway-down.md` (and `.json` with eve
 
 ## Next game days
 
-- **Slow gateway**: the gateway answers after 60 s. Does the agent's timeout protect the handler? (`LLM_TIMEOUT_S`)
 - **Connector down**: the claims MCP server is stopped. The triage cannot be correct without the claim, so the expected behaviour is a clear error, never a guessed note.
 - **Warehouse slow**: fraud signals arrive late or not at all. Anti-fraud routing must not silently default to "no fraud".

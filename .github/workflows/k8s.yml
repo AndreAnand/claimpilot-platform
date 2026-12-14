@@ -58,12 +58,16 @@ jobs:
       - name: "Game day: model gateway down"
         working-directory: claimpilot-platform
         run: make k8s-gameday
-      - name: Game day report
+      - name: "Game day: model gateway hangs"
+        if: success() || failure()
+        working-directory: claimpilot-platform
+        run: make k8s-gameday-slow
+      - name: Game day reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gameday-gateway-down
-          path: claimpilot-platform/reports/gameday-gateway-down.*
+          name: gameday-reports
+          path: claimpilot-platform/reports/gameday-gateway-*
           if-no-files-found: ignore
       - name: Cluster state on failure
         if: failure()

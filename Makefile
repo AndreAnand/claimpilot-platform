@@ -2,7 +2,7 @@ GITHUB_USER ?= AndreAnand
 REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent claimpilot-evals
 SMOKE_IMAGE := claimpilot/claims-mcp:dev
 .PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off evals promptfoo golden traces \
-        k8s-up k8s-images k8s-install k8s-smoke k8s-netpol-test k8s-ui k8s-down gameday k8s-gameday
+        k8s-up k8s-images k8s-install k8s-smoke k8s-netpol-test k8s-ui k8s-down gameday k8s-gameday gameday-slow k8s-gameday-slow
 
 help:           ## list targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -119,4 +119,17 @@ gameday:        ## game day on Compose: stop LiteLLM mid-run, prove same decisio
 
 k8s-gameday:    ## the same game day on Kubernetes: scale LiteLLM to 0 and back
 	NS=$(K8S_NS) CHART=$(CHART) ./scripts/k8s-gameday.sh
+
+gameday-slow:   ## game day on Compose: replace LiteLLM by a gateway that accepts and never answers
+	LLM_MODE=llm LLM_MODEL=triage-writer-mock docker compose up -d litellm agent
+	./scripts/wait-for.sh http://localhost:8090/health http://localhost:4000/health/liveliness
+	GAMEDAY_TARGET=compose GAMEDAY_SCENARIO=slow \
+	FAULT_CMD="docker compose stop litellm && docker run -d --rm --name claimpilot-blackhole --network claimpilot_default --network-alias litellm claimpilot/agent:dev python -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"\", 4000)); s.listen(128); held=[s.accept() for _ in iter(int, 1)]'" \
+	RESTORE_CMD="docker rm -f claimpilot-blackhole && docker compose start litellm" \
+	python3 scripts/gameday_gateway_down.py; rc=$$?; \
+	  docker rm -f claimpilot-blackhole >/dev/null 2>&1; docker compose start litellm >/dev/null; \
+	  docker compose up -d agent >/dev/null; echo "Agent back to LLM_MODE from .env"; exit $$rc
+
+k8s-gameday-slow: ## the same on Kubernetes: a pod with LiteLLM's labels that never answers
+	NS=$(K8S_NS) CHART=$(CHART) SCENARIO=slow ./scripts/k8s-gameday.sh
 

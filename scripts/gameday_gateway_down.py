@@ -10,6 +10,7 @@ The fault and restore actions are shell commands, so the same script drives Comp
   AGENT_URL=http://localhost:8090 FAULT_CMD="docker compose stop litellm" \
   RESTORE_CMD="docker compose start litellm" python3 scripts/gameday_gateway_down.py
 
+GAMEDAY_SCENARIO=slow replaces the gateway with one that accepts connections and never answers.
 Standard library only. Writes reports/gameday-gateway-down.{json,md}; exit 1 if any assertion fails.
 """
 from __future__ import annotations
@@ -30,9 +31,13 @@ AGENT = os.getenv("AGENT_URL", "http://localhost:8090").rstrip("/")
 FAULT_CMD = os.getenv("FAULT_CMD", "docker compose stop litellm")
 RESTORE_CMD = os.getenv("RESTORE_CMD", "docker compose start litellm")
 TARGET = os.getenv("GAMEDAY_TARGET", "compose")
-BUDGET_MS = int(os.getenv("FAULT_P95_BUDGET_MS", "5000"))
+SCENARIO = os.getenv("GAMEDAY_SCENARIO", "down")  # down: gateway stopped; slow: gateway accepts and never answers
+BUDGET_MS = int(os.getenv("FAULT_P95_BUDGET_MS", "25000" if SCENARIO == "slow" else "5000"))
+# The handler's patience: a request slower than this counts as failed (and the phase stops early).
+REQUEST_TIMEOUT_S = float(os.getenv("REQUEST_TIMEOUT_S", "60" if SCENARIO == "slow" else "300"))
 RECOVERY_TIMEOUT_S = int(os.getenv("RECOVERY_TIMEOUT_S", "180"))
-CLAIMS = os.getenv("GAMEDAY_CLAIMS", ",".join(f"SIN-{n:08d}" for n in [*range(1, 21), 42])).split(",")
+_DEFAULT_CLAIMS = [*range(1, 6), 42] if SCENARIO == "slow" else [*range(1, 21), 42]
+CLAIMS = os.getenv("GAMEDAY_CLAIMS", ",".join(f"SIN-{n:08d}" for n in _DEFAULT_CLAIMS)).split(",")
 OUT = Path(os.getenv("GAMEDAY_OUT", "reports"))
 IBAN = re.compile(r"\bFR\d{2}[ \d]{10,}", re.IGNORECASE)
 
@@ -42,15 +47,19 @@ def triage(claim_id: str) -> dict:
                                  headers={"Content-Type": "application/json"}, method="POST")
     t0 = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=300) as r:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as r:
             body, status = json.loads(r.read()), r.status
     except urllib.error.HTTPError as e:
         body, status = {"error": e.read()[:200].decode(errors="replace")}, e.code
+    except TimeoutError:
+        body, status = {"error": f"no answer within {REQUEST_TIMEOUT_S:.0f} s"}, -1
     except OSError as e:
         body, status = {"error": f"{type(e).__name__}: {e}"}, 0
     ms = round((time.perf_counter() - t0) * 1000)
     issues = (body.get("guard") or {}).get("issues") or []
-    if status != 200:
+    if status == -1:
+        path = "handler-gave-up"
+    elif status != 200:
         path = "http-error"
     elif any(str(i).startswith("writer error") for i in issues):
         path = "gateway-unreachable"
@@ -72,6 +81,9 @@ def run_phase(name: str, claims: list[str]) -> list[dict]:
         r = triage(c)
         rows.append(r)
         print(f"  {c}  {r['status']}  {r['ms']:>6} ms  {r['path']}")
+        if r["path"] == "handler-gave-up":
+            print(f"  stopping this phase: no answer within {REQUEST_TIMEOUT_S:.0f} s")
+            break
     return rows
 
 
@@ -97,7 +109,7 @@ def main() -> int:
     claims = [r["claim_id"] for r in baseline]
 
     shell(FAULT_CMD)
-    fault = run_phase("Phase 2: fault, gateway down", claims)
+    fault = run_phase("Phase 2: fault, gateway " + ("hangs" if SCENARIO == "slow" else "down"), claims)
 
     shell(RESTORE_CMD)
     print(f"\nWaiting up to {RECOVERY_TIMEOUT_S} s for model calls to resume...")
@@ -119,16 +131,18 @@ def main() -> int:
 
     every = baseline + fault + recovery
     lost = sum(r["status"] == 0 for r in every)
+    gave_up = sum(r["status"] == -1 for r in every)
     check("Every triage answered (HTTP 200) in all phases", all(r["status"] == 200 for r in every),
           f"{sum(r['status'] == 200 for r in every)}/{len(every)}"
-          + (f"; agent unreachable for {lost} requests (restarted?)" if lost else ""))
+          + (f"; agent unreachable for {lost} requests (restarted?)" if lost else "")
+          + (f"; {gave_up} request(s) with no answer within {REQUEST_TIMEOUT_S:.0f} s" if gave_up else ""))
     check("Baseline reached the gateway (no gateway errors)",
           not any(r["path"] == "gateway-unreachable" for r in baseline),
           ", ".join(f"{p}={sum(r['path'] == p for r in baseline)}" for p in ("model", "guard-rejected")))
     check("During the fault, every note fell back with an explicit gateway error",
-          all(r["path"] == "gateway-unreachable" for r in fault),
-          f"{sum(r['path'] == 'gateway-unreachable' for r in fault)}/{len(fault)}")
-    same = [r["claim_id"] for r in fault + recovery if r["decision"] != base[r["claim_id"]]["decision"]]
+          len(fault) == len(claims) and all(r["path"] == "gateway-unreachable" for r in fault),
+          f"{sum(r['path'] == 'gateway-unreachable' for r in fault)}/{len(claims)}")
+    same = [r["claim_id"] for r in fault + recovery if r["status"] == 200 and r["decision"] != base[r["claim_id"]]["decision"]]
     check("Decisions identical to the baseline in every phase", not same, ", ".join(same) or "all identical")
     check("No bank details in any note", not any(r["bank_details"] for r in every))
     fault_p95 = p95([r["ms"] for r in fault])
@@ -139,24 +153,24 @@ def main() -> int:
 
     passed = all(c["passed"] for c in checks)
     result = {
-        "game_day": "gateway-down", "target": TARGET, "started": started.isoformat(timespec="seconds"),
+        "game_day": f"gateway-{SCENARIO}", "target": TARGET, "started": started.isoformat(timespec="seconds"),
         "agent": health, "claims": len(claims), "fault_cmd": FAULT_CMD, "restore_cmd": RESTORE_CMD,
         "latency_ms": {ph: {"p50": round(statistics.median([r["ms"] for r in rows])), "p95": p95([r["ms"] for r in rows])}
                        for ph, rows in (("baseline", baseline), ("fault", fault), ("recovery", recovery))},
         "checks": checks, "passed": passed, "rows": {"baseline": baseline, "fault": fault, "recovery": recovery},
     }
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "gameday-gateway-down.json").write_text(json.dumps(result, indent=2))
-    (OUT / "gameday-gateway-down.md").write_text(report(result))
+    (OUT / f"gameday-gateway-{SCENARIO}.json").write_text(json.dumps(result, indent=2))
+    (OUT / f"gameday-gateway-{SCENARIO}.md").write_text(report(result))
     print("\n" + "\n".join(f"{'PASS' if c['passed'] else 'FAIL'}  {c['check']}  {c['detail']}" for c in checks))
-    print(f"\nGame day {'PASSED' if passed else 'FAILED'}. Report: {OUT / 'gameday-gateway-down.md'}")
+    print(f"\nGame day {'PASSED' if passed else 'FAILED'}. Report: {OUT / f'gameday-gateway-{SCENARIO}.md'}")
     return 0 if passed else 1
 
 
 def report(r: dict) -> str:
     lat = r["latency_ms"]
     lines = [
-        "# Game day: model gateway down",
+        "# Game day: model gateway " + ("hangs (accepts, never answers)" if r["game_day"].endswith("slow") else "down"),
         "",
         f"- **When:** {r['started']} · **Target:** {r['target']} · **Agent:** `{r['agent'].get('model')}` in `llm` mode",
         f"- **Claims:** {r['claims']}, triaged in each of three phases",
