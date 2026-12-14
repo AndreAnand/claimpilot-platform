@@ -99,6 +99,7 @@ services:
       LLM_BASE_URL: http://litellm:4000
       LLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-local-only}
       LLM_MODEL: ${LLM_MODEL:-triage-writer}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-20}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://phoenix:6006
       TRACE_PROJECT: claimpilot
     ports: ["8090:8090"]

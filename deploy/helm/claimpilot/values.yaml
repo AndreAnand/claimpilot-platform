@@ -63,6 +63,7 @@ agent:
   image: claimpilot/agent:dev
   llmMode: offline          # offline = deterministic template, no key; llm = Claude through LiteLLM
   llmModel: triage-writer
+  llmTimeoutS: 20         # deadline for the model's note, retries included (hung-gateway game day)
   replicas: 1
   resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
 
