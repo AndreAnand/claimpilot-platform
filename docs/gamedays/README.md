@@ -31,7 +31,7 @@ The report is written to `reports/gameday-gateway-down.md` (and `.json` with eve
 
 | Date | Target | Verdict | Report |
 |---|---|---|---|
-| 2026-12-14 | kind (CI) | see report | [2026-12-14-gateway-down-kind.md](2026-12-14-gateway-down-kind.md) |
+| 2026-12-14 | kind (CI) | Run 1 failed: found a blocking model call that got the agent restarted. Run 2 after the fix: **passed 7/7** | [report](2026-12-14-gateway-down-kind.md) |
 
 ## Next game days
 
