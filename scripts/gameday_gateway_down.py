@@ -104,7 +104,8 @@ def main() -> int:
     deadline, recovered_after = time.monotonic() + RECOVERY_TIMEOUT_S, None
     t_restore = time.monotonic()
     while time.monotonic() < deadline:
-        if triage(claims[0])["path"] != "gateway-unreachable":
+        probe = triage(claims[0])
+        if probe["status"] == 200 and probe["path"] != "gateway-unreachable":
             recovered_after = round(time.monotonic() - t_restore)
             break
         time.sleep(3)
@@ -117,8 +118,10 @@ def main() -> int:
         checks.append({"check": name, "passed": ok, "detail": detail})
 
     every = baseline + fault + recovery
+    lost = sum(r["status"] == 0 for r in every)
     check("Every triage answered (HTTP 200) in all phases", all(r["status"] == 200 for r in every),
-          f"{sum(r['status'] == 200 for r in every)}/{len(every)}")
+          f"{sum(r['status'] == 200 for r in every)}/{len(every)}"
+          + (f"; agent unreachable for {lost} requests (restarted?)" if lost else ""))
     check("Baseline reached the gateway (no gateway errors)",
           not any(r["path"] == "gateway-unreachable" for r in baseline),
           ", ".join(f"{p}={sum(r['path'] == p for r in baseline)}" for p in ("model", "guard-rejected")))
