@@ -23,7 +23,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 AGENT = os.getenv("AGENT_URL", "http://localhost:8090").rstrip("/")
@@ -34,7 +34,7 @@ BUDGET_MS = int(os.getenv("FAULT_P95_BUDGET_MS", "5000"))
 RECOVERY_TIMEOUT_S = int(os.getenv("RECOVERY_TIMEOUT_S", "180"))
 CLAIMS = os.getenv("GAMEDAY_CLAIMS", ",".join(f"SIN-{n:08d}" for n in [*range(1, 21), 42])).split(",")
 OUT = Path(os.getenv("GAMEDAY_OUT", "reports"))
-IBAN = re.compile(r"\bFR\d{2}[ \d]{10,}", re.I)
+IBAN = re.compile(r"\bFR\d{2}[ \d]{10,}", re.IGNORECASE)
 
 
 def triage(claim_id: str) -> dict:
@@ -85,7 +85,7 @@ def p95(values: list[int]) -> int:
 
 
 def main() -> int:
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     health = json.loads(urllib.request.urlopen(AGENT + "/health", timeout=10).read())
     print(f"Agent {AGENT}: {health}")
     if health.get("llm_mode") != "llm":
@@ -162,9 +162,11 @@ def report(r: dict) -> str:
         f"- **Claims:** {r['claims']}, triaged in each of three phases",
         f"- **Fault:** `{r['fault_cmd']}` · **Restore:** `{r['restore_cmd']}`",
         "",
-        "**Hypothesis.** When the model gateway is unreachable, every triage still answers, with the same decision, "
-        "a template note, an explicit gateway-error reason, no bank details, and within the latency budget. "
-        "When the gateway comes back, model calls resume without restarting anything.",
+        (
+            "**Hypothesis.** When the model gateway is unreachable, every triage still answers, with the same decision, "
+            "a template note, an explicit gateway-error reason, no bank details, and within the latency budget. "
+            "When the gateway comes back, model calls resume without restarting anything."
+        ),
         "",
         f"**Verdict: {'PASSED' if r['passed'] else 'FAILED'}**",
         "",
@@ -176,9 +178,11 @@ def report(r: dict) -> str:
         "|---|---|---|",
         *[f"| {ph} | {v['p50']} ms | {v['p95']} ms |" for ph, v in lat.items()],
         "",
-        "Paths: `model` = the model's note passed the guard; `guard-rejected` = the model answered but its draft "
-        "was rejected (the mock model is built to be rejected); `gateway-unreachable` = the call failed and the "
-        "template wrote the note.",
+        (
+            "Paths: `model` = the model's note passed the guard; `guard-rejected` = the model answered but its draft "
+            "was rejected (the mock model is built to be rejected); `gateway-unreachable` = the call failed and the "
+            "template wrote the note."
+        ),
     ]
     return "\n".join(lines) + "\n"
 
