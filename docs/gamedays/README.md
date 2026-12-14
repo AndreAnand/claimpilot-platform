@@ -38,6 +38,7 @@ The report is written to `reports/gameday-gateway-down.md` (and `.json` with eve
 | Date | Target | Verdict | Report |
 |---|---|---|---|
 | 2026-12-14 | kind (CI) | Run 1 failed: found a blocking model call that got the agent restarted. Run 2 after the fix: **passed 7/7** | [report](2026-12-14-gateway-down-kind.md) |
+| 2026-12-14 | kind (CI), gateway hangs | Run 1 failed: handler waited over 60 s (90 s timeout + retry). Run 2 after a 20 s deadline: **passed 7/7**, p95 20.2 s | [report](2026-12-14-gateway-slow-kind.md) |
 
 ## Next game days
 
