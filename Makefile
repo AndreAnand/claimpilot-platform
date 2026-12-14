@@ -2,7 +2,7 @@ GITHUB_USER ?= AndreAnand
 REPOS := claimpilot-legacy claimpilot-discovery claimpilot-mcp claimpilot-agent claimpilot-evals
 SMOKE_IMAGE := claimpilot/claims-mcp:dev
 .PHONY: help bootstrap clone up down reset logs ps smoke discover db-tools llm-on llm-off evals promptfoo golden traces \
-        k8s-up k8s-images k8s-install k8s-smoke k8s-netpol-test k8s-ui k8s-down
+        k8s-up k8s-images k8s-install k8s-smoke k8s-netpol-test k8s-ui k8s-down gameday k8s-gameday
 
 help:           ## list targets
 	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -108,4 +108,15 @@ k8s-ui:         ## open the copilot (8090) and Phoenix (6006) on localhost
 
 k8s-down:       ## delete the kind cluster
 	kind delete cluster --name $(K8S_CLUSTER)
+
+# ---- Sprint 4b: game day. The model gateway goes down while handlers keep triaging (docs/gamedays/).
+gameday:        ## game day on Compose: stop LiteLLM mid-run, prove same decisions + template fallback
+	LLM_MODE=llm LLM_MODEL=triage-writer-mock docker compose up -d litellm agent
+	./scripts/wait-for.sh http://localhost:8090/health http://localhost:4000/health/liveliness
+	GAMEDAY_TARGET=compose python3 scripts/gameday_gateway_down.py; rc=$$?; \
+	  docker compose start litellm >/dev/null; docker compose up -d agent >/dev/null; \
+	  echo "Agent back to LLM_MODE from .env"; exit $$rc
+
+k8s-gameday:    ## the same game day on Kubernetes: scale LiteLLM to 0 and back
+	NS=$(K8S_NS) CHART=$(CHART) ./scripts/k8s-gameday.sh
 
