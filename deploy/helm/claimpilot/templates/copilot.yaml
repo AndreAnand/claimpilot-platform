@@ -80,6 +80,7 @@ spec:
             - { name: WAREHOUSE_MCP_URL, value: "http://warehouse-mcp:5000/mcp" }
             - { name: LLM_MODE, value: {{ .Values.agent.llmMode | quote }} }
             - { name: LLM_MODEL, value: {{ .Values.agent.llmModel | quote }} }
+            - { name: LLM_TIMEOUT_S, value: {{ .Values.agent.llmTimeoutS | quote }} }
             - { name: LLM_BASE_URL, value: "http://litellm:4000" }
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://phoenix:6006" }
             - { name: TRACE_PROJECT, value: claimpilot }
