@@ -55,6 +55,16 @@ jobs:
       - name: NetworkPolicies are enforced
         working-directory: claimpilot-platform
         run: make k8s-netpol-test
+      - name: "Game day: model gateway down"
+        working-directory: claimpilot-platform
+        run: make k8s-gameday
+      - name: Game day report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameday-gateway-down
+          path: claimpilot-platform/reports/gameday-gateway-down.*
+          if-no-files-found: ignore
       - name: Cluster state on failure
         if: failure()
         run: |
